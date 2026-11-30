@@ -9,12 +9,17 @@ In **OpenMausBot**, click **`+` -> Import -> From GitHub link** and paste any fo
 | Kind | Name | Import Link | Agents |
 | :--- | :--- | :--- | ---: |
 | Team | **Video Studio** | `https://github.com/MylesEverywhere/mausbot-teams/tree/main/teams/video-studio` | 5 |
+| Solo Bot | **Rig Operator** | `https://github.com/MylesEverywhere/mausbot-teams/tree/main/bots/rig-operator` | 1 |
 
 ## Repository Structure
 
 ```text
 mausbot-teams/
 ├── bots/                         # Solo bots: bots/<slug>/bot.md (+ skills/)
+│   └── rig-operator/
+│       ├── bot.md                # BotMRR v2 manifest + full 11-section Chief of Staff kit
+│       ├── README.md
+│       └── skills/               # 11 shop-law SKILL.md modules + declared skillFiles
 ├── teams/                        # Departments: teams/<slug>/team.md (+ skills/)
 │   └── video-studio/
 │       ├── team.md               # BotMRR v2 manifest + full 11-section Chief of Staff kit

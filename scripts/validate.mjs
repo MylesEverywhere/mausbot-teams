@@ -18,9 +18,11 @@ const FORBIDDEN_PATTERNS = [
   { name: "absolute_mac_user_path", re: /\/Users\/[A-Za-z0-9._-]+/g },
   { name: "absolute_volumes_path", re: /\/Volumes\/[A-Za-z0-9 ._-]+/g },
   { name: "local_username", re: /\bsvgmsoundstudio\b/gi },
+  { name: "private_pc_hostname", re: /\bSTC-10196\b/gi },
   { name: "tailscale_domain", re: /tail373df1\.ts\.net/gi },
-  { name: "tailscale_ip", re: /\b100\.(?:98|79)\.\d+\.\d+\b/g },
+  { name: "tailscale_ip", re: /\b100\.(?:6[4-9]|[7-9]\d|1[01]\d|12[0-7])\.\d+\.\d+\b/g },
   { name: "personal_email", re: /[A-Za-z0-9._%+-]+@(?:gmail\.com|everywhere\.golf)/gi },
+  { name: "em_dash", re: /\u2014/g },
   { name: "secret_token", re: /\b(?:sk-[A-Za-z0-9]{16,}|AIza[0-9A-Za-z_-]{20,}|ghp_[A-Za-z0-9]{20,}|gho_[A-Za-z0-9]{20,}|xai-[A-Za-z0-9]{16,})\b/g },
 ];
 
@@ -49,17 +51,82 @@ function checkSanitization(filePath) {
   }
 }
 
-function validateSkillMd(folderDir, skillName) {
+function parseTopLevelList(fm, keyName) {
+  const lines = fm.split(/\r?\n/);
+  const items = [];
+  let inBlock = false;
+  for (const line of lines) {
+    if (new RegExp(`^${keyName}:\\s*$`).test(line)) {
+      inBlock = true;
+      continue;
+    }
+    if (inBlock) {
+      if (/^[A-Za-z0-9_-]+:/.test(line)) break;
+      const m = line.match(/^\s+-\s+([A-Za-z0-9._/-]+)\s*$/);
+      if (m) items.push(m[1]);
+    }
+  }
+  return items;
+}
+
+function parseSkillFilesMap(fm) {
+  const lines = fm.split(/\r?\n/);
+  const map = new Map();
+  let inBlock = false;
+  let currentSkill = null;
+  for (const line of lines) {
+    if (/^skillFiles:\s*$/.test(line)) {
+      inBlock = true;
+      continue;
+    }
+    if (!inBlock) continue;
+    if (/^[A-Za-z0-9_-]+:/.test(line)) break;
+    const skillMatch = line.match(/^  ([a-z0-9-]+):\s*$/);
+    if (skillMatch) {
+      currentSkill = skillMatch[1];
+      if (!map.has(currentSkill)) map.set(currentSkill, []);
+      continue;
+    }
+    const fileMatch = line.match(/^    -\s+(.+?)\s*$/);
+    if (fileMatch && currentSkill) {
+      map.get(currentSkill).push(fileMatch[1].replace(/^["']|["']$/g, ""));
+    }
+  }
+  return map;
+}
+
+function countAgentsInBlock(fm) {
+  const lines = fm.split(/\r?\n/);
+  let inAgents = false;
+  let count = 0;
+  for (const line of lines) {
+    if (/^agents:\s*$/.test(line)) {
+      inAgents = true;
+      continue;
+    }
+    if (!inAgents) continue;
+    if (/^[A-Za-z0-9_-]+:/.test(line)) break;
+    if (/^  -\s+key:\s*\S+/.test(line)) count += 1;
+  }
+  return count;
+}
+
+function validateSkillMd(folderDir, skillName, expectedSiblingFiles = []) {
   if (!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(skillName)) {
     errors.push(`${folderDir}: invalid skill folder name '${skillName}'`);
     return;
   }
-  const skillPath = join(folderDir, "skills", skillName, "SKILL.md");
+  const skillDir = join(folderDir, "skills", skillName);
+  const skillPath = join(skillDir, "SKILL.md");
   if (!existsSync(skillPath)) {
     errors.push(`${folderDir}: missing skills/${skillName}/SKILL.md`);
     return;
   }
   const raw = readFileSync(skillPath, "utf8");
+  const lineCount = raw.split(/\r?\n/).length;
+  if (lineCount > 99) {
+    errors.push(`skills/${skillName}/SKILL.md: exceeds 99-line shop-law limit (${lineCount} lines)`);
+  }
   const m = raw.match(/^---\r?\n([\s\S]*?)\r?\n---/);
   if (!m) {
     errors.push(`skills/${skillName}/SKILL.md: missing YAML frontmatter`);
@@ -72,6 +139,21 @@ function validateSkillMd(folderDir, skillName) {
   }
   if (!descLine || !descLine[1].trim()) {
     errors.push(`skills/${skillName}/SKILL.md: frontmatter description is required`);
+  }
+
+  const actualSiblings = walkFiles(skillDir)
+    .map((p) => p.slice(skillDir.length + 1).replace(/\\/g, "/"))
+    .filter((rel) => rel !== "SKILL.md");
+  const expectedSet = new Set(expectedSiblingFiles);
+  for (const rel of actualSiblings) {
+    if (!expectedSet.has(rel)) {
+      errors.push(`${folderDir}: skills/${skillName}/${rel} is not declared in manifest skillFiles.${skillName}`);
+    }
+  }
+  for (const rel of expectedSet) {
+    if (!existsSync(join(skillDir, rel))) {
+      errors.push(`${folderDir}: skillFiles.${skillName} declares '${rel}' but file is missing`);
+    }
   }
 }
 
@@ -97,6 +179,12 @@ function validateManifest(folderDir, kind) {
   for (const field of ["id:", "release:", "name:", "tagline:", "summary:", "category:", "license:", "setupMinutes:"]) {
     if (!fm.includes(field)) errors.push(`${manifestPath}: missing required field '${field}'`);
   }
+  if (kind === "bot") {
+    const agentCount = countAgentsInBlock(fm);
+    if (agentCount !== 1) {
+      errors.push(`${manifestPath}: bot.md must define exactly 1 agent, found ${agentCount}`);
+    }
+  }
   const colorMatches = [...fm.matchAll(/^\s*color:\s*([a-z]+)\s*$/gm)];
   if (!colorMatches.length) errors.push(`${manifestPath}: no agent appearance.color entries found`);
   for (const cm of colorMatches) {
@@ -110,23 +198,34 @@ function validateManifest(folderDir, kind) {
       errors.push(`${manifestPath}: routine enabledAfterInstall must be false, got '${em[1]}'`);
     }
   }
-  const skillMatches = [...fm.matchAll(/^\s*-\s*(resolve-pilot|svgm-video-laws|[a-z0-9-]+)\s*$/gm)];
+  const topSkills = parseTopLevelList(fm, "skills");
+  const skillFilesMap = parseSkillFilesMap(fm);
   const skillsDir = join(folderDir, "skills");
+  const diskSkills = new Set();
   if (existsSync(skillsDir)) {
     for (const sName of readdirSync(skillsDir)) {
       if (statSync(join(skillsDir, sName)).isDirectory()) {
-        validateSkillMd(folderDir, sName);
-        if (!skillMatches.some((sm) => sm[1] === sName)) {
-          errors.push(`${manifestPath}: skill '${sName}' exists in skills/ but is not referenced in frontmatter`);
+        diskSkills.add(sName);
+        validateSkillMd(folderDir, sName, skillFilesMap.get(sName) || []);
+        if (!topSkills.includes(sName)) {
+          errors.push(`${manifestPath}: skill '${sName}' exists in skills/ but is not referenced in frontmatter skills:`);
         }
       }
     }
   }
-  if (kind === "team") {
-    for (let i = 0; i <= 10; i++) {
-      if (!body.includes(`## ${i}.`)) {
-        errors.push(`${manifestPath}: missing /mausbot section '## ${i}.'`);
-      }
+  for (const sName of topSkills) {
+    if (!diskSkills.has(sName)) {
+      errors.push(`${manifestPath}: frontmatter references skill '${sName}' but skills/${sName}/SKILL.md is missing`);
+    }
+  }
+  for (const [sName, files] of skillFilesMap.entries()) {
+    if (!diskSkills.has(sName)) {
+      errors.push(`${manifestPath}: skillFiles references unknown skill '${sName}' (${files.join(", ")})`);
+    }
+  }
+  for (let i = 0; i <= 10; i++) {
+    if (!body.includes(`## ${i}.`)) {
+      errors.push(`${manifestPath}: missing /mausbot section '## ${i}.'`);
     }
   }
 }
