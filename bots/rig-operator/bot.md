@@ -194,7 +194,7 @@ The **Chief of Staff** (existing OpenMausBot Ops Lead) runs this sequence in ord
    | Money / Bitwarden logins | None at build time | Added individually by Myles later via Bitwarden | Intentionally unmapped |
 
 2. **Hosting first.**
-   - **Mac-Only Dependency Flag:** `Rig Operator` MUST run on `<LOCAL_HOST>` (`This computer / Auto` on the Mac mini) because driving the RustDesk desktop client through `cua-driver` requires a live macOS window session. `ugreen-nas` cannot host interactive `cua-driver` GUI sessions.
+   - **Mac-Only Dependency Flag:** `Rig Operator` MUST run on `<LOCAL_HOST>` (`This computer / Auto` on the Mac mini) because driving the RustDesk desktop client through `cua-driver` requires a live macOS window session. `<NAS_HOST>` cannot host interactive `cua-driver` GUI sessions.
    - Verify `<NAS_ROOT>` SMB mount is live, `cua-driver` Accessibility + Screen Recording grants are enabled for `OpenMausBot.app`, RustDesk desktop client is installed on `<LOCAL_HOST>`, and Tailscale SSH + RustDesk Service are ready on `<TAILNET_PC_HOST>`.
 3. **Build order:**
    - **Step A (Folders):** Create the `<NAS_ROOT>/` folder tree (Section 4) and seed `Team/Tests/` and `Team/Scorecard.md`.

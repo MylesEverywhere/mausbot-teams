@@ -8,6 +8,8 @@ In **OpenMausBot**, click **`+` -> Import -> From GitHub link** and paste any fo
 
 | Kind | Name | Import Link | Agents |
 | :--- | :--- | :--- | ---: |
+| Team | **SVGM Artifact Studio** | `https://github.com/MylesEverywhere/mausbot-teams/tree/main/teams/svgm-artifact-studio` | 5 |
+| Team | **Investor Room Studio** *(Specialist Reference, superseded by SVGM Artifact Studio)* | `https://github.com/MylesEverywhere/mausbot-teams/tree/main/teams/investor-room-studio` | 5 |
 | Team | **Video Studio** | `https://github.com/MylesEverywhere/mausbot-teams/tree/main/teams/video-studio` | 5 |
 | Solo Bot | **Rig Operator** | `https://github.com/MylesEverywhere/mausbot-teams/tree/main/bots/rig-operator` | 1 |
 
